@@ -615,3 +615,42 @@ not the specific names.
 
 Reviewers should reject new change-detector tests; authors should convert
 them into invariants before re-requesting review.
+
+---
+
+## Cursor Cloud specific instructions
+
+### Environment overview
+
+The VM update script handles dependency refresh automatically on startup:
+- `uv sync --all-extras --frozen` installs all Python dependencies into `venv/`
+- `npm install` at root (browser tools) and `ui-tui/` (TUI)
+- `hermes-ink` is pre-built (`ui-tui/packages/hermes-ink/dist/ink-bundle.js`)
+
+After the update script runs, simply `source venv/bin/activate` before any Python work.
+
+### Running services
+
+| Service | Command | Notes |
+|---------|---------|-------|
+| CLI (classic) | `source venv/bin/activate && hermes` | Interactive REPL; needs an LLM API key |
+| CLI (single query) | `hermes chat -q "prompt"` | Non-interactive; exits after response |
+| TUI | `hermes --tui` | Ink/React terminal; requires `ui-tui` build |
+| TUI dev mode | `cd ui-tui && npm run dev` | Watch mode with tsx hot-reload |
+| Gateway | `hermes gateway` | Messaging bots; needs platform tokens |
+| ACP server | `hermes-acp` | IDE integration server |
+| Web dashboard | `hermes dashboard` | Starts Vite dev server (requires `web/` build) |
+
+### Testing
+
+Always use `scripts/run_tests.sh` (never bare `pytest`). The wrapper enforces CI-parity: 4 xdist workers, UTC, credentials unset. See the Testing section above for details.
+
+TUI tests: `cd ui-tui && npm test` (vitest, 240+ tests). Requires `hermes-ink` to be built first (`npm run build --prefix packages/hermes-ink`).
+
+### Gotchas
+
+- **No API keys by default**: The agent loop requires at least one LLM provider key (e.g. `OPENROUTER_API_KEY`). Without it, `hermes chat -q` prints a "no provider configured" message and exits cleanly. Tests are fully mocked and don't need keys.
+- **`pip` is not in venv by default**: `uv sync` doesn't install pip. The update script adds it explicitly for `pytest-split` (required by `run_tests.sh`).
+- **Python linting**: Use `ruff check .` (installed by update script). The codebase has ~1700 pre-existing ruff warnings that are not blockers.
+- **TUI tests need hermes-ink built**: If `ui-tui/packages/hermes-ink/dist/ink-bundle.js` is missing, 5 vitest files will fail with an import error. Run `npm run build --prefix packages/hermes-ink` in `ui-tui/`.
+- **22 pre-existing pytest failures**: These are known and unrelated to environment setup (platform-specific mocks, race conditions in thread tests, etc.).
